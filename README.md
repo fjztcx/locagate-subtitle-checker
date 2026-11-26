@@ -66,11 +66,14 @@ LocaGate Core 把**确定性的部分**交给规则：解析字幕 → 按规范
 - **15 条确定性规则**（R01–R15），结果带规则号、等级、类型、说明
 - **7 个规范档位**：Netflix 成人 / Netflix 儿童 / BBC 广播·在线 / BBC 竖屏·3 行 / 竖屏短剧 / 竖屏短视频 / 横屏长视频
 - **帧率与帧级间隙**：支持 23.976 / 24 / 25 / 30 fps，间隙按帧数判定
-- **术语一致性**：术语表（源词 → 定名）检测漂移与未采用定名
+- **术语一致性**：读你自己的术语表（CSV / TSV / JSON），检测未采用定名与禁用写法
+- **项目配置**：`.locagate.json` 覆盖任意阈值，不再被 7 个档位锁死
+- **批量检查**：目录递归与 glob，一次跑完整季并给出汇总
 - **双语对照**：按时间轴配对源文与译文，检测漏译等信息缺失
 - **本地语义初筛**：可解释启发式，只产出 `soft` 存疑，不替代人工判定
 - **复核分组**：命中条目 + 下一条无问题条目，便于上下文复核
 - **CLI + JSON + 退出码**：可直接接入 CI
+- **版本单一来源**：`core` 的版本号取自 `package.json`，不存在三处手改不同步
 
 ## 边界（请先看清楚）
 
@@ -118,7 +121,7 @@ const tgt = C.parseSubtitle('demo.en.srt', fs.readFileSync('examples/demo.en.srt
 const pairs = C.pairCues(src, tgt);
 
 const spec = C.specOf('vertical');
-const dict = [{ src: '凌天', expect: 'Ling Tian' }];
+const dict = [{ src: '凌天', expect: 'Lin Tian', bad: ['Ling Tian'] }];
 
 pairs.forEach((item, i) => {
   const issues = C.lintCue(item, { spec, dict, lang: 'EN', prev: pairs[i - 1] });
@@ -147,6 +150,65 @@ CLI 退出码约定：`0` = 无硬错误，`1` = 有硬错误，`2` = 参数 / �
 ```
 
 注意：`--json` 的结果即使退出码为 1 也会正常写到标准输出，报告可用。
+
+---
+
+## 术语表：让你的译名规则真正生效
+
+R11 有两条独立判据：
+
+1. **禁用写法**：词表里写明「禁用写法」，译文命中即报，**不需要源文文件**
+2. **源文对齐**：源文出现该词、译文却没用定名，报术语漂移
+
+示例见 `examples/glossary.csv`：
+
+```csv
+源文,定名,禁用写法
+凌天,Lin Tian,Ling Tian;LinTian
+本座,this lord,my lord
+阵法,formation,
+```
+
+```bash
+locagate check ep01.en.srt --terms examples/glossary.csv
+locagate glossary examples/glossary.csv    # 先校验词表本身
+```
+
+- 格式：CSV / TSV / JSON（`[{"src","expect","bad"}]` 或 `{"terms":[…]}`）
+- 表头可选，中英文都认（`源文 / 定名 / 禁用写法`、`src / expect / bad`）
+- `#` 开头为注释行；同源文同定名的多行会合并禁用写法
+- 不给 `--terms` 时 R11 不产生任何结论——**不猜**
+
+## 项目配置：阈值不再写死在档位里
+
+把 `.locagate.json` 放在项目根目录会被自动加载，也可用 `--config` 指定：
+
+```json
+{
+  "spec": "vertical",
+  "terms": "glossary.csv",
+  "recursive": true,
+  "overrides": { "maxChar": 34, "maxCPS": 16, "minGapFrames": 3 },
+  "ignore": ["R10"],
+  "specs": { "shorts": { "maxChar": 28 } }
+}
+```
+
+- 优先级：**命令行 > 配置文件 > 档位默认**
+- 可覆盖 `maxChar / maxLines / maxCPS / minDur / maxDur / minGap / fps / minGapFrames`
+- 字段名写错会明确提示，不会静默忽略
+- 配置里的相对路径相对**配置文件所在目录**解析，项目搬家不用改
+
+## 批量检查：整季一次跑完
+
+```bash
+locagate check ./subs                      # 只扫当前层
+locagate check ./subs -r                   # 递归
+locagate check "./subs/**/*.srt"           # glob
+locagate check ./subs -r --json > qa.json  # 结构化汇总
+```
+
+批量模式逐片给出硬错误数、存疑数、通过率，末尾给合计与「有硬错误文件数」。任一文件存在硬错误，退出码即为 `1`，可直接卡住 CI。
 
 ---
 
@@ -203,18 +265,21 @@ R09 仅在目标语不是中文时生效——中文译文本来就应使用中�
 npm test
 ```
 
-等价于 `node tests/core.test.js && node tests/cli.test.js`。当前 74 项断言全部通过。
+等价于 `node tests/core.test.js && node tests/cli.test.js`。当前 107 项断言全部通过。
 测试只用 Node 内置模块，不需安装依赖，也不读取任何网络素材。
 
 ## 目录结构
 
 ```
-core/index.js       规则引擎（UMD：Node / 浏览器通用）
-core/data.js        演示数据（合成项目/术语/条目）
-cli.js              命令行入口
-tests/              自包含单元测试与 CLI 冒烟
-examples/           合成示例字幕（非真实作品台词）
-index.html          静态演示页（GitHub Pages / Gitee Pages 均可）
+core/index.js              规则引擎（UMD：Node / 浏览器通用）
+core/data.js               演示数据（合成项目/术语/条目）
+cli.js                     命令行入口
+tests/                     自包含单元测试与 CLI 冒烟
+examples/                  合成示例字幕（非真实作品台词）
+  glossary.csv             外部术语表示例
+  locagate.config.json     项目配置示例
+index.html                 静态演示页（GitHub Pages / Gitee Pages 均可）
+CHANGELOG.md               版本变更记录
 ```
 
 ## 仓库与在线演示

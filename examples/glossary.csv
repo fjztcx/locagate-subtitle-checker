@@ -1,0 +1,7 @@
+# LocaGate 外部术语表示例
+# 列序：源文, 定名, 禁用写法（分号分隔，可省略）
+# 以 # 开头的行是注释；首行若是表头会自动跳过
+源文,定名,禁用写法
+凌天,Lin Tian,Ling Tian;LinTian
+本座,this lord,my lord
+阵法,formation,

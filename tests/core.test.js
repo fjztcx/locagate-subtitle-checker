@@ -378,6 +378,124 @@ t('帧级间隙按 fps 换算并在提示里标明帧数', () => {
   ok(r.some(x => x.rule === 'R05' && x.note.indexOf('帧 @24fps') >= 0), '间隙提示应带帧数');
 });
 
+/* ---------------- R03 / R06 / R12：此前没有直接断言，补上 ---------------- */
+t('R03: 时长超过档位上限', () => {
+  const r = C.lintCue({ start: 0, end: 8000, tgt: 'hello there' }, { spec: spec });
+  ok(r.some(x => x.rule === 'R03' && x.level === 'hard'), '8s 超过竖屏档 6s 上限，应报 R03');
+});
+t('R03: 未超上限不报', () => {
+  const r = C.lintCue({ start: 0, end: 4000, tgt: 'hello there' }, { spec: spec });
+  ok(!r.some(x => x.rule === 'R03'), '4s 不应报 R03');
+});
+t('R06: 行数超过档位上限', () => {
+  const r = C.lintCue({ start: 0, end: 2000, tgt: 'one\ntwo\nthree' }, { spec: spec });
+  ok(r.some(x => x.rule === 'R06' && x.level === 'hard'), '三行超过竖屏档两行上限，应报 R06');
+});
+t('R06: 两行不报', () => {
+  const r = C.lintCue({ start: 0, end: 2000, tgt: 'one\ntwo' }, { spec: spec });
+  ok(!r.some(x => x.rule === 'R06'), '两行不应报 R06');
+});
+t('R12: 源文长译文过短判疑似缺失', () => {
+  const r = C.lintCue({ start: 0, end: 3000, src: '三年之期已到该你了', tgt: 'Ok.' },
+    { spec: spec, lang: 'EN' });
+  ok(r.some(x => x.rule === 'R12' && x.level === 'soft'), '译文明显偏短应报 R12 存疑');
+});
+t('R12: 长度充足或源文过短不报', () => {
+  const long = C.lintCue({ start: 0, end: 3000, src: '三年之期已到该你了', tgt: 'Three years are up, it is your turn.' },
+    { spec: spec, lang: 'EN' });
+  ok(!long.some(x => x.rule === 'R12'), '译文长度正常不应报 R12');
+  const shortSrc = C.lintCue({ start: 0, end: 3000, src: '好', tgt: 'Ok' }, { spec: spec, lang: 'EN' });
+  ok(!shortSrc.some(x => x.rule === 'R12'), '源文过短不参与比例判断');
+});
+
+/* ---------------- 外部术语表 ---------------- */
+t('parseGlossary: CSV 跳过表头并保留禁用写法', () => {
+  const g = C.parseGlossary('源文,定名,禁用写法\n凌天,Lin Tian,Ling Tian;LinTian\n');
+  eq(g.length, 1);
+  eq(g[0].src, '凌天');
+  eq(g[0].expect, 'Lin Tian');
+  eq(g[0].bad, ['Ling Tian', 'LinTian']);
+});
+t('parseGlossary: 无表头 CSV 与 # 注释', () => {
+  const g = C.parseGlossary('# 注释行\n凌天,Lin Tian\n# 又一行注释\n阵法,formation\n');
+  eq(g.length, 2, '注释行应被忽略');
+  eq(g[1].expect, 'formation');
+  eq(g[0].bad, [], '未写禁用列时 bad 为空数组');
+});
+t('parseGlossary: JSON 数组与 terms 包裹', () => {
+  eq(C.parseGlossary('[{"src":"凌天","expect":"Lin Tian"}]')[0].expect, 'Lin Tian');
+  eq(C.parseGlossary('{"terms":[{"src":"阵法","expect":"formation","bad":"matrix"}]}')[0].bad, ['matrix']);
+});
+t('parseGlossary: 缺定名的行被丢弃', () => {
+  eq(C.parseGlossary('凌天,\n阵法,formation\n').length, 1, '只有源文没有定名的行无效');
+});
+t('parseGlossary: 重复条目合并禁用写法', () => {
+  const g = C.parseGlossary('凌天,Lin Tian,Ling Tian\n凌天,Lin Tian,LingTian\n');
+  eq(g.length, 1, '同源文同定名应合并');
+  eq(g[0].bad, ['Ling Tian', 'LingTian'], '禁用写法应合并去重');
+});
+t('R11: 命中禁用写法无需源文即可判硬错误', () => {
+  const dict = [{ src: '凌天', expect: 'Lin Tian', bad: ['Ling Tian'] }];
+  const r = C.lintCue({ start: 0, end: 2000, tgt: 'Ling Tian, step back.' }, { spec: spec, dict: dict });
+  const h = r.filter(x => x.rule === 'R11');
+  eq(h.length, 1);
+  eq(h[0].level, 'hard');
+  ok(h[0].note.indexOf('禁用写法') >= 0, '提示应说明命中的是禁用写法');
+  eq(h[0].by, 'blacklist');
+});
+t('R11: 采用定名时不报', () => {
+  const dict = [{ src: '凌天', expect: 'Lin Tian', bad: ['Ling Tian'] }];
+  const r = C.lintCue({ start: 0, end: 2000, src: '凌天来了', tgt: 'Lin Tian is here.' },
+    { spec: spec, dict: dict });
+  ok(!r.some(x => x.rule === 'R11'), '用了定名不应报 R11');
+});
+t('R11: 源文出现该词而译文未采用定名', () => {
+  const dict = [{ src: '凌天', expect: 'Lin Tian', bad: [] }];
+  const r = C.lintCue({ start: 0, end: 2000, src: '凌天来了', tgt: 'He is here now.' },
+    { spec: spec, dict: dict, lang: 'EN' });
+  const h = r.filter(x => x.rule === 'R11');
+  eq(h.length, 1, '源文命中且译文无定名，应报一次');
+  eq(h[0].by, 'source');
+});
+t('R11: 同一词命中禁用与源文只报一条', () => {
+  const dict = [{ src: '凌天', expect: 'Lin Tian', bad: ['Ling Tian'] }];
+  const r = C.lintCue({ start: 0, end: 2000, src: '凌天来了', tgt: 'Ling Tian is here.' },
+    { spec: spec, dict: dict, lang: 'EN' });
+  eq(r.filter(x => x.rule === 'R11').length, 1, '同一词同一条只报一次');
+});
+
+/* ---------------- 配置覆盖 ---------------- */
+t('applyOverrides: 阈值覆盖生效且保留档位其他字段', () => {
+  const s = C.applyOverrides(C.SPECS.vertical, { maxChar: 50, maxCPS: 20 });
+  eq(s.maxChar, 50);
+  eq(s.maxCPS, 20);
+  eq(s.maxLines, 2, '未覆盖的字段应保持档位默认');
+  eq(s.name, C.SPECS.vertical.name, '名称不应被覆盖改写');
+});
+t('applyOverrides: 拼错的字段进 unknownKeys 且不生效', () => {
+  const s = C.applyOverrides(C.SPECS.vertical, { maxChars: 10 });
+  eq(s.maxChar, 38, '拼错的键不得改动阈值');
+  ok(s.unknownKeys.indexOf('maxChars') >= 0, '未知字段应被记录');
+});
+t('applyOverrides: 改帧率时按帧数重算毫秒间隙', () => {
+  const s = C.applyOverrides(C.SPECS.vertical, { fps: 30 });
+  eq(s.minGapFrames, 2);
+  eq(s.minGap, Math.round(1000 * 2 / 30), '间隙应按新帧率折算');
+});
+
+/* ---------------- 版本号单一来源 ---------------- */
+t('VERSION 与 package.json 一致', () => {
+  const pkg = require('../package.json');
+  eq(C.VERSION, pkg.version, 'core 版本号应取自 package.json，不得各自硬编码');
+});
+t('演示页页脚版本号与 package.json 一致', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+  ok(html.indexOf('v' + require('../package.json').version) >= 0,
+    'index.html 页脚版本号落后于 package.json，改版本时须同步（本断言用于兜住漏改）');
+});
+
 /* ---------------- 输出 ---------------- */
 console.log('\nLocaGate Core ' + C.VERSION + ' 单测');
 console.log('  通过 ' + pass + ' / 共 ' + (pass + fail));

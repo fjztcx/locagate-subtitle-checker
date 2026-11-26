@@ -1,0 +1,11 @@
+{
+  "spec": "vertical",
+  "terms": "glossary.csv",
+  "recursive": true,
+  "overrides": {
+    "maxChar": 38,
+    "maxCPS": 17,
+    "minGapFrames": 2
+  },
+  "ignore": []
+}

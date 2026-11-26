@@ -1,7 +1,7 @@
 /*!
- * LocaGate Core v1.0.6
- * 纯逻辑层：字幕解析 / 规则校验 / 一致性校验 / 统计口径。
+ * LocaGate Core —— 纯逻辑层：字幕解析 / 规则校验 / 一致性校验 / 统计口径。
  * 不依赖 DOM，可在 Node 下直接单测；后续迁到服务端时整份搬走即可。
+ * 版本号唯一来源是 package.json，此处不再硬编码，避免三处手改不同步。
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) { module.exports = factory(); }
@@ -9,7 +9,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = '1.0.6';
+  function readVersion() {
+    if (typeof require === 'function') {
+      try { return require('../package.json').version; } catch (e) { /* 浏览器或非 npm 场景 */ }
+    }
+    return '0.0.0';
+  }
+  const VERSION = readVersion();
 
   /* ============================================================
      一、规范档位
@@ -371,17 +377,38 @@
     const dup = t.match(/\b((?:[A-Za-z][A-Za-z']{1,}\s+)?[A-Za-z][A-Za-z']{1,})\s+\1\b/i);
     if (dup) push('R15', '疑似重复词「' + dup[1] + '」，多为复制粘贴残留。');
 
-    if (t && s) {
+    /* R11 定名一致性：词表由外部提供（--terms），不靠猜。
+       两条独立判据——①禁用写法命中即可判，不需要源文；②源文出现该词但译文未采用定名。 */
+    if (t && dict.length) {
+      const seenTerm = {};
       dict.forEach(d => {
-        if (!d || !d.src || !d.expect) return;
+        if (!d || !d.expect) return;
+        const key = norm(d.src || d.expect) + '|' + norm(d.expect);
+        if (seenTerm[key]) return;
+
+        const bads = d.bad ? (Array.isArray(d.bad) ? d.bad : String(d.bad).split(/[;|,]/)) : [];
+        for (let bi = 0; bi < bads.length; bi++) {
+          const b = String(bads[bi] || '').trim();
+          if (!b || !containsTerm(t, b)) continue;
+          seenTerm[key] = 1;
+          push('R11',
+            `「${d.src || d.expect}」定名为 ${d.expect}，本条出现禁用写法「${b}」，跨集必须统一。`,
+            { term: d.src, expect: d.expect, found: b, by: 'blacklist' });
+          return;
+        }
+
+        if (!s || !d.src) return;
         if (norm(s).indexOf(norm(d.src)) < 0) return;
         if (containsTerm(t, d.expect)) return;
+        seenTerm[key] = 1;
         const v = guessVariant(t, d.expect);
         push('R11',
           `「${d.src}」定名为 ${d.expect}，本条未采用该定名${v ? '（疑似写作 ' + v + '）' : ''}，跨集必须统一。`,
-          { term: d.src, expect: d.expect, found: v });
+          { term: d.src, expect: d.expect, found: v, by: 'source' });
       });
+    }
 
+    if (t && s) {
       const ratio = LANG_RATIO[lang] || 1.8;
       const need = charLen(s) * ratio * 0.55;
       if (charLen(s) >= 6 && charLen(t) < need) {
@@ -740,9 +767,119 @@
   function pad2(n) { return pad(n, 2); }
   function pad3(n) { return pad(n, 3); }
 
+  /* ============================================================
+     九、项目配置与外部术语表
+     这两块是为了让工具能进真实团队：阈值不再被 7 个档位锁死，
+     定名不再靠双语对齐猜，而是读客户自己的词表。
+     ============================================================ */
+  const SPEC_KEYS = ['maxChar', 'maxLines', 'maxCPS', 'minDur', 'maxDur', 'minGap', 'fps', 'minGapFrames'];
+
+  /**
+   * 把项目级覆盖参数叠加到档位上（来自 --config / .locagate.json）
+   * 只认白名单字段：拼错的键不会被静默忽略，而是收进 unknownKeys 由调用方报警。
+   */
+  function applyOverrides(spec, overrides) {
+    const out = Object.assign({}, spec || SPECS.vertical);
+    out.unknownKeys = [];
+    if (!overrides) return out;
+    Object.keys(overrides).forEach(k => {
+      if (k === 'id' || k === 'name' || k === 'meta') return;
+      const v = overrides[k];
+      if (SPEC_KEYS.indexOf(k) < 0) { out.unknownKeys.push(k); return; }
+      if (typeof v !== 'number' || !isFinite(v)) { out.unknownKeys.push(k); return; }
+      out[k] = v;
+    });
+    /* 帧率变了但没显式给间隙时，按原「帧数」重算毫秒，别把帧语义冲掉 */
+    if (overrides.fps && !overrides.minGap && !overrides.minGapFrames) {
+      out.minGap = Math.round(1000 * minGapFrames(out) / out.fps);
+    }
+    if (overrides.minGapFrames && !overrides.minGap) {
+      out.minGap = Math.round(1000 * out.minGapFrames / (out.fps || 25));
+    }
+    return out;
+  }
+
+  const HEADER_WORDS = ['src', 'source', '源', '源文', '原文', 'term', '术语'];
+  const HEADER_TARGET = ['expect', 'target', '定名', '译文', '译名', '统一的', '统一译名'];
+
+  function splitRow(line, forceSep) {
+    const sep = forceSep || (line.indexOf('\t') >= 0 ? '\t' : ',');
+    const cells = [];
+    let cur = '';
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (quoted && line[i + 1] === '"') { cur += '"'; i++; }
+        else quoted = !quoted;
+      } else if (ch === sep && !quoted) { cells.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    cells.push(cur);
+    return cells;
+  }
+
+  function normalizeGlossary(list) {
+    const out = [];
+    const seen = {};
+    (list || []).forEach(d => {
+      if (!d) return;
+      const src = String(d.src == null ? '' : d.src).trim();
+      const expect = String(d.expect == null ? '' : d.expect).trim();
+      if (!expect) return;
+      let bad = d.bad;
+      if (bad == null) bad = [];
+      else if (!Array.isArray(bad)) bad = String(bad).split(/[;|]/);
+      bad = bad.map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+      const key = norm(src) + '|' + norm(expect);
+      if (seen[key]) {
+        const prev = seen[key];
+        bad.forEach(b => { if (prev.bad.indexOf(b) < 0) prev.bad.push(b); });
+        return;
+      }
+      const rec = { src: src, expect: expect, bad: bad };
+      seen[key] = rec;
+      out.push(rec);
+    });
+    return out;
+  }
+
+  /**
+   * 解析外部术语表。支持 CSV / TSV / JSON。
+   * 列序：源文, 定名, 禁用写法（分号分隔，可省略）
+   * 首行若是表头（src/源文 … expect/定名）自动跳过；# 开头为注释行。
+   */
+  function parseGlossary(text, fmt) {
+    const raw = String(text || '').replace(/^\uFEFF/, '');
+    const f = String(fmt || '').toLowerCase();
+    if (f === 'json' || /^\s*[[{]/.test(raw)) {
+      let data;
+      try { data = JSON.parse(raw); }
+      catch (e) { throw new Error('术语表 JSON 解析失败：' + e.message); }
+      const list = Array.isArray(data) ? data : (data.terms || data.glossary || []);
+      if (!Array.isArray(list)) throw new Error('术语表 JSON 须为数组，或含 terms 数组');
+      return normalizeGlossary(list);
+    }
+    const rows = raw.split(/\r?\n/).filter(l => l.trim() && l.trim().charAt(0) !== '#');
+    const out = [];
+    rows.forEach((line, i) => {
+      const cells = splitRow(line, f === 'tsv' ? '\t' : null);
+      if (i === 0) {
+        const a = norm(cells[0]), b = norm(cells[1]);
+        if (HEADER_WORDS.indexOf(a) >= 0 && HEADER_TARGET.indexOf(b) >= 0) return;
+      }
+      const rec = { src: String(cells[0] || '').trim(), expect: String(cells[1] || '').trim() };
+      if (cells[2]) rec.bad = String(cells[2]).trim();
+      if (!rec.expect) return;
+      out.push(rec);
+    });
+    return normalizeGlossary(out);
+  }
+
   return {
     VERSION: VERSION,
     SPECS: SPECS, FPS_CHOICES: FPS_CHOICES, specOf: specOf, LANG_RATIO: LANG_RATIO, RULES: RULES,
+    SPEC_KEYS: SPEC_KEYS, applyOverrides: applyOverrides, parseGlossary: parseGlossary,
     fpsOf: fpsOf, frameOf: frameOf, framesBetween: framesBetween, minGapFrames: minGapFrames,
     pad: pad, pad2: pad2, pad3: pad3,
     tcToMs: tcToMs, msToTC: msToTC, charLen: charLen, cps: cps,

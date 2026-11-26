@@ -1,6 +1,6 @@
 {
   "name": "locagate-core",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "description": "Deterministic subtitle QA rules and a zero-dependency CLI for SRT/VTT/ASS/SSA — catch objectively wrong cues before delivery.",
   "main": "core/index.js",
   "bin": {
@@ -46,6 +46,7 @@
     "examples/",
     "index.html",
     "README.md",
+    "CHANGELOG.md",
     "assets/",
     "LICENSE"
   ]

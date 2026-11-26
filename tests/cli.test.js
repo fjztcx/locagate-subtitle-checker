@@ -57,7 +57,65 @@ const clean = run(['check', tgtFile, '--spec', 'netflix_en', '--json', '--source
   '--lang', 'EN']);
 ok(clean.stdout.indexOf('"hard"') >= 0, 'JSON 应含硬错误计数字段');
 
+/* ---------------- 1.1.0 新增：版本、术语表、批量、配置、忽略 ---------------- */
+const batchDir = path.join(tmp, 'batch');
+const nested = path.join(batchDir, 'season2');
+fs.mkdirSync(nested, { recursive: true });
+const ep = (tgt) => ['1', '00:00:01,000 --> 00:00:03,000', tgt, ''].join('\n');
+fs.writeFileSync(path.join(batchDir, 'ep01.srt'), ep('Ling Tian, step back please.'), 'utf8');
+fs.writeFileSync(path.join(batchDir, 'ep02.srt'), ep('Lin Tian is here.'), 'utf8');
+fs.writeFileSync(path.join(nested, 'ep03.srt'), ep('Ｈｅｌｌｏ there.'), 'utf8');
+
+const glossaryFile = path.join(tmp, 'glossary.csv');
+fs.writeFileSync(glossaryFile, '源文,定名,禁用写法\n凌天,Lin Tian,Ling Tian\n', 'utf8');
+
+const cfgFile = path.join(tmp, 'locagate.test.json');
+fs.writeFileSync(cfgFile, JSON.stringify({
+  spec: 'vertical', overrides: { maxChar: 12 }, ignore: ['R10']
+}), 'utf8');
+
+const ver = run(['--version']);
+ok(ver.status === 0 && /^\d+\.\d+\.\d+$/.test(ver.stdout.trim()), '--version 应输出版本号，实得 ' + JSON.stringify(ver.stdout));
+
+const terms = run(['check', path.join(batchDir, 'ep01.srt'), '--terms', glossaryFile, '--json']);
+let tdata = null;
+try { tdata = JSON.parse(terms.stdout); } catch (e) { tdata = null; }
+ok(!!tdata && tdata.issues.some(x => x.rule === 'R11' && x.by === 'blacklist'),
+  '术语表禁用写法应在无源文时也判出 R11');
+
+const noTerms = run(['check', path.join(batchDir, 'ep01.srt'), '--json']);
+ok(JSON.parse(noTerms.stdout).issues.every(x => x.rule !== 'R11'), '不给术语表时不应凭空判 R11');
+
+const batchJson = run(['check', batchDir, '-r', '--json']);
+let bdata = null;
+try { bdata = JSON.parse(batchJson.stdout); } catch (e) { bdata = null; }
+ok(!!bdata && bdata.mode === 'batch', '目录 -r 应走批量模式');
+if (bdata) {
+  ok(bdata.totals.files === 3, '递归应找到 3 个文件，实得 ' + bdata.totals.files);
+  ok(bdata.totals.hard >= 1, '批量汇总应累计硬错误');
+}
+
+const noRec = JSON.parse(run(['check', batchDir, '--json']).stdout);
+ok(noRec.totals.files === 2, '不加 -r 只扫当前目录，应为 2 个，实得 ' + noRec.totals.files);
+
+const cfg = JSON.parse(run(['check', path.join(batchDir, 'ep02.srt'), '--config', cfgFile, '--json']).stdout);
+ok(cfg.issues.some(x => x.rule === 'R07'), '配置把单行上限压到 12 后应报 R07');
+ok(!cfg.issues.some(x => x.rule === 'R10'), '配置里的 ignore 应过滤掉 R10');
+
+const ign = JSON.parse(run(['check', tgtFile, '--source', srcFile, '--ignore', 'R07,R13', '--json']).stdout);
+ok(!ign.issues.some(x => x.rule === 'R07' || x.rule === 'R13'), '--ignore 应过滤指定规则');
+ok(ign.issues.some(x => x.rule === 'R05'), '未忽略的规则仍应生效');
+
+const gloss = run(['glossary', glossaryFile]);
+ok(gloss.status === 0 && gloss.stdout.indexOf('Lin Tian') >= 0 && gloss.stdout.indexOf('禁用') >= 0,
+  'glossary 命令应列出定名与禁用写法');
+
+const glob = JSON.parse(run(['check', batchDir + '/*.srt', '--json']).stdout);
+ok(glob.totals && glob.totals.files === 2, 'glob 只匹配当前层，应为 2 个');
+
 try { fs.unlinkSync(srcFile); fs.unlinkSync(tgtFile); } catch (e) { /* 已清理 */ }
+try { fs.rmSync(batchDir, { recursive: true, force: true }); } catch (e) { /* 已清理 */ }
+try { fs.unlinkSync(glossaryFile); fs.unlinkSync(cfgFile); } catch (e) { /* 已清理 */ }
 
 console.log('\nLocaGate CLI 冒烟');
 console.log('  通过 ' + pass + ' / 共 ' + (pass + fail));
