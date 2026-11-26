@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocaGate Core · 字幕本地化质检规则内核</title>
+<style>
+  :root{
+    --bg:#0E1116; --panel:#161A21; --panel2:#1C2129; --line:#2A303B;
+    --ink:#E8EAED; --dim:#A6AEBA; --faint:#6B7481;
+    --amber:#E9A23B; --amber-bg:rgba(233,162,59,.12);
+    --red:#E5484D; --red-bg:rgba(229,72,77,.12);
+    --purple:#A98BE8; --purple-bg:rgba(169,139,232,.12);
+    --green:#4CC38A; --green-bg:rgba(76,195,138,.12);
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(circle at 18% -10%,rgba(233,162,59,.08),transparent 42%),
+                     radial-gradient(circle at 88% 4%,rgba(169,139,232,.05),transparent 38%);
+  }
+  a{color:var(--amber);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+
+  /* 顶栏 */
+  header{
+    position:sticky;top:0;z-index:20;background:rgba(14,17,22,.94);
+    backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  }
+  .top{display:flex;align-items:center;justify-content:space-between;height:64px;gap:16px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .mark{
+    width:34px;height:34px;flex:none;border:1px solid var(--amber);border-radius:7px;
+    display:grid;place-items:center;color:var(--amber);font-family:var(--mono);font-weight:700;font-size:15px;
+    background:var(--amber-bg);
+  }
+  .brand b{display:block;font-size:17px;letter-spacing:.02em;line-height:1.2}
+  .brand span{display:block;font-size:10.5px;letter-spacing:.16em;color:var(--dim);margin-top:2px}
+  .tag{
+    font-family:var(--mono);font-size:11px;color:var(--amber);
+    border:1px solid rgba(233,162,59,.4);background:var(--amber-bg);
+    padding:5px 10px;border-radius:99px;white-space:nowrap;
+  }
+
+  /* Hero */
+  .hero{padding:66px 0 44px;border-bottom:1px solid var(--line)}
+  .eyebrow{
+    font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--amber);
+    text-transform:uppercase;margin:0 0 16px;
+  }
+  h1{font-size:clamp(28px,4.4vw,46px);line-height:1.25;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+  h1 em{font-style:normal;color:var(--amber)}
+  .lead{max-width:660px;color:var(--dim);font-size:15.5px;margin:0 0 30px}
+  .metrics{display:flex;flex-wrap:wrap;gap:12px}
+  .metric{
+    border:1px solid var(--line);background:var(--panel);border-radius:10px;
+    padding:14px 20px;min-width:132px;
+  }
+  .metric b{display:block;font-family:var(--mono);font-size:24px;color:var(--amber);line-height:1.1}
+  .metric span{display:block;font-size:11.5px;color:var(--dim);margin-top:6px;letter-spacing:.04em}
+
+  /* 安装入口 */
+  .install{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:28px 0 0}
+  .install .shell{
+    display:flex;align-items:center;gap:12px;
+    background:#10141A;border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px 10px 14px;
+  }
+  .install .shell .prompt{font-family:var(--mono);font-size:13px;color:var(--faint);user-select:none}
+  .install .shell code{
+    font-family:var(--mono);font-size:13px;color:var(--ink);
+    background:none;padding:0;border-radius:0;
+  }
+  .install .shell code b{color:var(--amber);font-weight:600}
+  .install .cp{
+    background:transparent;color:var(--dim);border:1px solid var(--line);
+    padding:5px 10px;font-size:11.5px;border-radius:6px;
+  }
+  .install .cp:hover{border-color:var(--dim);color:var(--ink)}
+  .install .npm{
+    font-family:var(--mono);font-size:11.5px;letter-spacing:.06em;color:var(--dim);
+    border:1px solid var(--line);border-radius:9px;padding:11px 14px;
+  }
+  .install .npm:hover{border-color:var(--amber);color:var(--amber)}
+
+  /* 通用区块 */
+  section{padding:48px 0;border-bottom:1px solid var(--line)}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin:0 0 8px}
+  .sec-no{font-family:var(--mono);font-size:12px;color:var(--amber)}
+  h2{font-size:22px;margin:0;font-weight:620;letter-spacing:-.005em}
+  .sec-sub{color:var(--dim);margin:0 0 26px;font-size:13.5px}
+
+  /* 试验台 */
+  .lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:18px;align-items:start}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .card-hd{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:13px 16px;border-bottom:1px solid var(--line);background:var(--panel2);
+  }
+  .card-hd h3{margin:0;font-size:13px;font-weight:600;letter-spacing:.03em}
+  .card-bd{padding:16px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:11.5px;color:var(--dim);margin-bottom:6px;letter-spacing:.03em}
+  textarea,select{
+    width:100%;background:#10141A;color:var(--ink);border:1px solid var(--line);
+    border-radius:7px;padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.55;
+    outline:none;transition:border-color .15s;
+  }
+  textarea{resize:vertical;min-height:132px}
+  textarea:focus,select:focus{border-color:var(--amber)}
+  select{font-family:var(--sans);font-size:13px;padding:9px 10px;cursor:pointer}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+  button{
+    font:inherit;cursor:pointer;border-radius:7px;padding:9px 16px;font-size:13px;
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  .btn-primary{background:var(--amber);color:#17120A;border:1px solid var(--amber);font-weight:650}
+  .btn-primary:hover{background:#F5B455}
+  .btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--dim);color:var(--ink)}
+  .hint{font-size:11.5px;color:var(--faint);margin:12px 0 0;line-height:1.65}
+  code{font-family:var(--mono);font-size:.92em;color:var(--amber);background:var(--amber-bg);padding:1px 5px;border-radius:4px}
+
+  /* 结果 */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line)}
+  .stat{background:var(--panel);padding:13px 14px}
+  .stat b{display:block;font-family:var(--mono);font-size:20px;line-height:1.1}
+  .stat span{font-size:10.5px;color:var(--dim);letter-spacing:.04em}
+  .s-total b{color:var(--ink)} .s-hard b{color:var(--red)}
+  .s-soft b{color:var(--purple)} .s-pass b{color:var(--green)}
+  .issues{max-height:520px;overflow:auto}
+  .issue{padding:13px 16px;border-bottom:1px solid var(--line)}
+  .issue:last-child{border-bottom:0}
+  .issue-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:5px}
+  .rule{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--amber)}
+  .lv{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:99px;letter-spacing:.06em}
+  .lv-hard{color:var(--red);background:var(--red-bg);border:1px solid rgba(229,72,77,.35)}
+  .lv-soft{color:var(--purple);background:var(--purple-bg);border:1px solid rgba(169,139,232,.35)}
+  .cue{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-left:auto}
+  .note{font-size:13px;color:var(--ink);margin:0 0 6px}
+  .meta{font-size:11px;color:var(--faint)}
+  .empty{padding:44px 20px;text-align:center;color:var(--dim);font-size:13px}
+  .empty b{display:block;color:var(--green);font-size:15px;margin-bottom:8px}
+
+  /* 能力/边界 */
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .list{margin:0;padding:0;list-style:none}
+  .list li{
+    padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;
+    display:flex;gap:11px;align-items:flex-start;
+  }
+  .list li:last-child{border-bottom:0}
+  .dot{width:6px;height:6px;border-radius:50%;flex:none;margin-top:8px;background:var(--amber)}
+  .no .dot{background:var(--faint)}
+  .list b{font-family:var(--mono);font-size:11.5px;color:var(--dim);font-weight:500}
+
+  footer{padding:32px 0 46px;color:var(--faint);font-size:11.5px;line-height:1.8}
+  .frow{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+  @media(max-width:860px){
+    .lab,.cols{grid-template-columns:1fr}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .hero{padding:46px 0 34px}
+  }
+  @media print{
+    body{background:#fff;color:#111}
+    header{position:static}
+    .actions{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <div class="mark">LG</div>
+      <div><b>LocaGate</b><span>出海短剧 · 漫剧质检</span></div>
+    </div>
+    <div class="tag">OPEN CORE / MIT</div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <p class="eyebrow">Subtitle Localization QA Engine</p>
+    <h1>字幕译完，<em>不等于能交付。</em></h1>
+    <p class="lead">
+      LocaGate Core 是一套零依赖的字幕质检规则内核：解析 SRT / VTT / ASS，按规范档位逐条校验，
+      把格式、时间轴、术语漂移、残留字符这些"确定性错误"先挑出来。下面可以直接试。
+    </p>
+    <div class="metrics">
+      <div class="metric"><b>15</b><span>确定性规则</span></div>
+      <div class="metric"><b>7</b><span>规范档位</span></div>
+      <div class="metric"><b>4</b><span>字幕格式</span></div>
+      <div class="metric"><b>0</b><span>运行时依赖</span></div>
+    </div>
+
+    <div class="install">
+      <div class="shell">
+        <span class="prompt">$</span>
+        <code id="installCmd">npx <b>locagate-core</b> check 字幕.en.srt --source 字幕.zh.srt --spec vertical</code>
+        <button class="cp" id="copyInstall" type="button">复制</button>
+      </div>
+      <a class="npm" href="https://www.npmjs.com/package/locagate-core" target="_blank" rel="noopener">npm i locagate-core ↗</a>
+    </div>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-no">01 / LIVE</span><h2>在线试检测</h2></div>
+      <p class="sec-sub">示例字幕为专门编写的合成文本，非真实作品台词。规则引擎与命令行版本为同一份代码。</p>
+
+      <div class="lab">
+        <div class="card">
+          <div class="card-hd"><h3>输入</h3><button class="btn-ghost" id="reset" type="button">恢复示例</button></div>
+          <div class="card-bd">
+            <div class="field">
+              <label for="src">源文字幕（SRT）</label>
+              <textarea id="src" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label for="tgt">译文字幕（SRT）</label>
+              <textarea id="tgt" spellcheck="false"></textarea>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="spec">规范档位</label>
+                <select id="spec"></select>
+              </div>
+              <div class="field">
+                <label for="lang">目标语种</label>
+                <select id="lang">
+                  <option value="EN">EN · 英语</option>
+                  <option value="ES">ES · 西班牙语</option>
+                  <option value="ID">ID · 印尼语</option>
+                  <option value="ZH">ZH · 中文</option>
+                </select>
+              </div>
+            </div>
+            <p class="hint">
+              内置术语表：<code>凌天 → Ling Tian</code>。示例中埋了专名错译、汉字残留、重复词、超长句等典型问题。
+            </p>
+            <div class="actions">
+              <button class="btn-primary" id="run" type="button">运行检测</button>
+              <button class="btn-ghost" id="copy" type="button">复制结果 JSON</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd"><h3>检测结果</h3><span class="meta" id="specLine"></span></div>
+          <div class="stats">
+            <div class="stat s-total"><b id="nTotal">—</b><span>字幕条数</span></div>
+            <div class="stat s-hard"><b id="nHard">—</b><span>硬错误</span></div>
+            <div class="stat s-soft"><b id="nSoft">—</b><span>存疑</span></div>
+            <div class="stat s-pass"><b id="nPass">—</b><span>干净条目</span></div>
+          </div>
+          <div class="issues" id="issues">
+            <div class="empty">点击「运行检测」查看结果</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-no">02 / SCOPE</span><h2>能做什么，不做什么</h2></div>
+      <p class="sec-sub">边界说清楚，比夸大能力更重要。</p>
+      <div class="cols">
+        <div class="card">
+          <div class="card-hd"><h3>开源内核包含</h3></div>
+          <ul class="list">
+            <li><span class="dot"></span><span>SRT / VTT / ASS / SSA 解析与自动识别</span></li>
+            <li><span class="dot"></span><span>15 条确定性规则，带规则号与证据</span></li>
+            <li><span class="dot"></span><span>7 档规范预设，含出处与帧级间隙</span></li>
+            <li><span class="dot"></span><span>术语一致性、双语配对、复核分组</span></li>
+            <li><span class="dot"></span><span>CLI + JSON 输出，可直接接入 CI</span></li>
+          </ul>
+        </div>
+        <div class="card no">
+          <div class="card-hd"><h3>不在本开源仓库</h3></div>
+          <ul class="list">
+            <li><span class="dot"></span><span>批次返修与人工复核留痕工作台</span></li>
+            <li><span class="dot"></span><span>团队账号、权限、乐观锁与审计</span></li>
+            <li><span class="dot"></span><span>交付报告生成与服务端协作</span></li>
+            <li><span class="dot"></span><span>外部大模型 API 调用（仅留注入接口）</span></li>
+            <li><span class="dot"></span><span>真实影视字幕素材</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap frow">
+    <div>
+      <strong style="color:var(--ink)">LocaGate Core</strong> v1.0.6 · MIT License<br>
+      规则口径与规范出处以 <code>node cli.js specs</code> 输出为准。标注「行业惯例」的档位不是官方规范。
+    </div>
+    <div>
+      语义初筛为本地可解释启发式，只产出 soft 存疑；<br>
+      所有 hard 错误均来自确定性规则。
+    </div>
+  </div>
+</footer>
+
+<script src="core/index.js"></script>
+<script>
+(function () {
+  'use strict';
+  var C = window.LocaCore;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SAMPLE_SRC = [
+    '1', '00:00:01,000 --> 00:00:03,000', '凌天，你以为我会怕你吗？', '',
+    '2', '00:00:03,000 --> 00:00:05,500', '三年之期已到，该你了。', '',
+    '3', '00:00:05,500 --> 00:00:08,000', '放肆！这是本座的地盘。', '',
+    '4', '00:00:08,000 --> 00:00:10,000', '你若再进一步，别怪我不客气。', '',
+    '5', '00:00:10,000 --> 00:00:12,500', '且看我今日如何破你这阵法。'
+  ].join('\n');
+
+  var SAMPLE_TGT = [
+    '1', '00:00:01,000 --> 00:00:03,000', 'Lin Tian, do you think I am afraid of you?', '',
+    '2', '00:00:03,000 --> 00:00:05,500', 'Three years have passed, and now it is your turn.', '',
+    '3', '00:00:05,500 --> 00:00:08,000', 'How dare you act 放肆 in front of me?', '',
+    '4', '00:00:08,000 --> 00:00:10,000', 'Lin Tian Lin Tian, you will regret this!', '',
+    '5', '00:00:10,000 --> 00:00:12,500', 'Watch me break your formation today.'
+  ].join('\n');
+
+  var DICT = [{ src: '凌天', expect: 'Ling Tian' }];
+  var lastJSON = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function initSpecs() {
+    if (!C) return;
+    Object.keys(C.SPECS).forEach(function (k) {
+      var o = document.createElement('option');
+      o.value = k;
+      o.textContent = C.SPECS[k].name + '（' + C.SPECS[k].maxCPS + ' cps）';
+      if (k === 'vertical') o.selected = true;
+      $('spec').appendChild(o);
+    });
+  }
+
+  function restore() {
+    $('src').value = SAMPLE_SRC;
+    $('tgt').value = SAMPLE_TGT;
+    $('spec').value = 'vertical';
+    $('lang').value = 'EN';
+    $('issues').innerHTML = '<div class="empty">点击「运行检测」查看结果</div>';
+    ['nTotal', 'nHard', 'nSoft', 'nPass'].forEach(function (id) { $(id).textContent = '—'; });
+    $('specLine').textContent = '';
+    lastJSON = null;
+  }
+
+  function run() {
+    if (!C) {
+      $('issues').innerHTML = '<div class="empty">规则引擎未加载，请确认 core/index.js 与本页面在同一目录。</div>';
+      return;
+    }
+    var srcText = $('src').value || '';
+    var tgtText = $('tgt').value || '';
+    var lang = $('lang').value;
+    var specId = $('spec').value;
+
+    var src = C.parseSubtitle('input.zh.srt', srcText);
+    var tgt = C.parseSubtitle('input.' + lang.toLowerCase() + '.srt', tgtText);
+    var pairs = C.pairCues(src, tgt);
+    var spec = C.specOf(specId);
+
+    var rows = [];
+    var dirty = {};
+    pairs.forEach(function (p, i) {
+      var list = C.lintCue(p, { spec: spec, dict: DICT, lang: lang, prev: pairs[i - 1] });
+      list.forEach(function (x) {
+        rows.push({
+          cue: i + 1, rule: x.rule, level: x.level, type: x.type,
+          ruleName: x.ruleName, note: x.note, src: p.src, tgt: p.tgt
+        });
+        dirty[i] = true;
+      });
+    });
+
+    var hard = rows.filter(function (r) { return r.level === 'hard'; }).length;
+    var soft = rows.length - hard;
+    var pass = pairs.length - Object.keys(dirty).length;
+
+    $('nTotal').textContent = pairs.length;
+    $('nHard').textContent = hard;
+    $('nSoft').textContent = soft;
+    $('nPass').textContent = pass;
+    $('specLine').textContent = spec.name + ' · ' + spec.fps + ' fps';
+
+    lastJSON = {
+      version: C.VERSION, spec: specId, lang: lang, cues: pairs.length,
+      summary: { hard: hard, soft: soft, pass: pass }, issues: rows
+    };
+
+    if (!rows.length) {
+      $('issues').innerHTML = '<div class="empty"><b>未发现问题</b>本批字幕在当前档位下通过全部确定性规则。</div>';
+      return;
+    }
+
+    var paired = pairs.filter(function (p) { return !!p.src; }).length;
+    var warn = pairs.length && paired < pairs.length
+      ? '<div class="issue"><p class="note" style="color:var(--amber)">注意：仅 ' + paired + ' / ' + pairs.length +
+        ' 条配到源文，术语与漏译类规则对未配对条目不可用。</p></div>'
+      : '';
+
+    $('issues').innerHTML = warn + rows.map(function (r) {
+      return '<div class="issue">' +
+        '<div class="issue-top">' +
+          '<span class="rule">' + esc(r.rule) + '</span>' +
+          '<span class="lv lv-' + esc(r.level) + '">' + esc(r.level.toUpperCase()) + '</span>' +
+          '<span class="meta">' + esc(r.type) + ' · ' + esc(r.ruleName) + '</span>' +
+          '<span class="cue">#' + r.cue + '</span>' +
+        '</div>' +
+        '<p class="note">' + esc(r.note) + '</p>' +
+        '<div class="meta">译文：' + esc(r.tgt) + (r.src ? '<br>源文：' + esc(r.src) : '') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function copyJSON() {
+    if (!lastJSON) return;
+    var text = JSON.stringify(lastJSON, null, 2);
+    var done = function () {
+      var b = $('copy');
+      b.textContent = '已复制';
+      setTimeout(function () { b.textContent = '复制结果 JSON'; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  initSpecs();
+  restore();
+  $('run').addEventListener('click', run);
+  $('reset').addEventListener('click', restore);
+  $('copy').addEventListener('click', copyJSON);
+
+  $('copyInstall').addEventListener('click', function () {
+    var b = $('copyInstall');
+    var text = 'npx locagate-core check 字幕.en.srt --source 字幕.zh.srt --spec vertical';
+    var done = function () {
+      b.textContent = '已复制';
+      setTimeout(function () { b.textContent = '复制'; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  });
+})();
+</script>
+</body>
+</html>

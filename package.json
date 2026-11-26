@@ -1,0 +1,52 @@
+{
+  "name": "locagate-core",
+  "version": "1.0.6",
+  "description": "Deterministic subtitle QA rules and a zero-dependency CLI for SRT/VTT/ASS/SSA — catch objectively wrong cues before delivery.",
+  "main": "core/index.js",
+  "bin": {
+    "locagate": "cli.js"
+  },
+  "scripts": {
+    "test": "node tests/core.test.js && node tests/cli.test.js",
+    "test:core": "node tests/core.test.js",
+    "test:cli": "node tests/cli.test.js",
+    "cli": "node cli.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT",
+  "author": "LocaGate Contributors <xq_rain@sina.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fjztcx/locagate-subtitle-checker.git"
+  },
+  "homepage": "https://github.com/fjztcx/locagate-subtitle-checker",
+  "bugs": {
+    "url": "https://github.com/fjztcx/locagate-subtitle-checker/issues"
+  },
+  "keywords": [
+    "subtitle",
+    "subtitles",
+    "caption",
+    "qa",
+    "quality-assurance",
+    "localization",
+    "srt",
+    "vtt",
+    "ass",
+    "timed-text",
+    "cps",
+    "short-drama",
+    "vertical-video"
+  ],
+  "files": [
+    "core/",
+    "cli.js",
+    "examples/",
+    "index.html",
+    "README.md",
+    "assets/",
+    "LICENSE"
+  ]
+}

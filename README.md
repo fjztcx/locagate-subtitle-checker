@@ -1,0 +1,235 @@
+<h1 align="center">LocaGate Core</h1>
+
+<p align="center">
+  <strong>Translated subtitles are not deliverable subtitles.</strong><br>
+  Deterministic QA rules and a zero-dependency CLI for subtitled drama localization.<br>
+  <sub>字幕译完，不等于能交付。出海短剧 / 漫剧字幕本地化质检的规则内核</sub>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/locagate-core"><img src="https://img.shields.io/npm/v/locagate-core?color=blue" alt="npm version"></a>
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License">
+  <img src="https://img.shields.io/badge/dependencies-zero-orange" alt="Zero Dependencies">
+  <img src="https://img.shields.io/badge/rules-15-blue" alt="15 Rules">
+  <img src="https://img.shields.io/badge/node-%3E%3D16-brightgreen" alt="Node >= 16">
+</p>
+
+<p align="center">
+  <a href="#quick-start"><strong>Quick Start</strong></a> ·
+  <a href="#快速开始"><strong>快速开始</strong></a> ·
+  <a href="#在线演示"><strong>在线演示</strong></a> ·
+  <a href="#能力"><strong>能力</strong></a> ·
+  <a href="#边界请先看清楚"><strong>边界</strong></a>
+</p>
+
+<p align="center">
+  <sub>
+    GitHub <a href="https://github.com/fjztcx/locagate-subtitle-checker">fjztcx/locagate-subtitle-checker</a>
+    · npm <a href="https://www.npmjs.com/package/locagate-core">locagate-core</a>
+    · Gitee 镜像 <a href="https://gitee.com/location-mastery/locagate-subtitle-checker">location-mastery</a>
+  </sub>
+</p>
+
+---
+
+## Quick Start
+
+```bash
+npm i -g locagate-core
+locagate check subtitles.en.srt --source subtitles.zh.srt --spec vertical
+```
+
+LocaGate Core parses SRT / VTT / ASS / SSA and checks every cue against a spec preset — the problems you can settle by looking: empty lines, broken or overlapping timecodes, line-length and CPS overflow, leftover source characters, glossary term drift, likely omissions, duplicate words.
+
+It does not translate, it does not read video, and it does not judge literary quality. It only catches what is objectively wrong, so human reviewers can spend their time on what actually needs judgement.
+
+**15 rules · 7 spec presets · SRT/VTT/ASS/SSA · frame-accurate gaps · JSON output · CI exit codes · zero runtime dependencies.**
+
+---
+
+> **Scope**：this repository ships the reusable **rule engine + CLI + static demo page** only.
+> The full LocaGate workbench (batch revision, review audit trails, team collaboration, roles, delivery reports) is a commercial product and **is not here**.
+> No real production subtitles are included — everything under `examples/` is synthetic text written for the demo.
+
+---
+
+## 它解决什么问题
+
+字幕译完不等于能交付。格式、时间轴、术语、漏译、残留字符这些问题，靠人眼逐条看既慢又容易漏。
+
+LocaGate Core 把**确定性的部分**交给规则：解析字幕 → 按规范档位校验 → 输出结构化问题清单。
+它不替你判断译文好坏，只把"一眼能判定错的"先挑出来。
+
+## 能力
+
+- 解析 **SRT / VTT / ASS / SSA**（按扩展名与内容自动识别）
+- **15 条确定性规则**（R01–R15），结果带规则号、等级、类型、说明
+- **7 个规范档位**：Netflix 成人 / Netflix 儿童 / BBC 广播·在线 / BBC 竖屏·3 行 / 竖屏短剧 / 竖屏短视频 / 横屏长视频
+- **帧率与帧级间隙**：支持 23.976 / 24 / 25 / 30 fps，间隙按帧数判定
+- **术语一致性**：术语表（源词 → 定名）检测漂移与未采用定名
+- **双语对照**：按时间轴配对源文与译文，检测漏译等信息缺失
+- **本地语义初筛**：可解释启发式，只产出 `soft` 存疑，不替代人工判定
+- **复核分组**：命中条目 + 下一条无问题条目，便于上下文复核
+- **CLI + JSON + 退出码**：可直接接入 CI
+
+## 边界（请先看清楚）
+
+| 在本仓库内 | 不在本仓库内 |
+|---|---|
+| 检查字幕文本 | 翻译字幕 |
+| 本地规则判定 | 调用外部大模型 API（仅提供注入接口） |
+| 输出问题清单与 JSON | 读取视频文件 / 识别硬字幕 |
+| 输出复核分组 | 管理批次流程、人员权限、交付报告 |
+
+语义层默认是**本地启发式**。若已有模型服务，可用 `C.setSemanticProvider(fn)` 注入：
+函数需返回 `{ level: 'soft', note: string, evidence?: string }` 数组；模型结果**只作存疑**，不会产生硬错误。
+
+---
+
+## 快速开始
+
+零运行时依赖，Node.js 16 及以上即可。不装也行，`npx` 直接跑：
+
+```bash
+npx locagate-core --help
+npx locagate-core specs
+npx locagate-core check examples/demo.en.srt --source examples/demo.zh.srt --spec vertical --lang EN
+```
+
+想当命令长期用，全局装一次：
+
+```bash
+npm i -g locagate-core
+locagate --help
+```
+
+从源码跑也一样，`node cli.js` 与 `npx locagate-core` 是同一份代码，无需 `npm install`（测试只用 Node 内置模块）。
+
+`specs` 命令会列出全部档位的参数与**规范出处**，出处以规则引擎内的常量为单一数据源。
+
+### 作为模块使用
+
+```js
+const C = require('./core/index.js');
+const fs = require('node:fs');
+
+const src = C.parseSubtitle('demo.zh.srt', fs.readFileSync('examples/demo.zh.srt', 'utf8'));
+const tgt = C.parseSubtitle('demo.en.srt', fs.readFileSync('examples/demo.en.srt', 'utf8'));
+const pairs = C.pairCues(src, tgt);
+
+const spec = C.specOf('vertical');
+const dict = [{ src: '凌天', expect: 'Ling Tian' }];
+
+pairs.forEach((item, i) => {
+  const issues = C.lintCue(item, { spec, dict, lang: 'EN', prev: pairs[i - 1] });
+  issues.forEach(x => console.log(x.rule, x.level, x.note));
+});
+```
+
+浏览器端直接用 `<script src="core/index.js"></script>`，模块会挂到 `window.LocaCore`。
+
+### 接入 CI
+
+CLI 退出码约定：`0` = 无硬错误，`1` = 有硬错误，`2` = 参数 / 文件错误。
+
+```yaml
+# .github/workflows/subtitle-qa.yml
+- name: Subtitle QA
+  run: node cli.js check subtitles/ep01.en.srt --source subtitles/ep01.zh.srt --spec vertical --json > qa-report.json
+```
+
+上例在出现硬错误时会让任务失败（退出码 1）。若只想生成报告而不阻断流水线：
+
+```yaml
+- name: Subtitle QA (report only)
+  run: |
+    node cli.js check subtitles/ep01.en.srt --source subtitles/ep01.zh.srt --spec vertical --json > qa-report.json || true
+```
+
+注意：`--json` 的结果即使退出码为 1 也会正常写到标准输出，报告可用。
+
+---
+
+## 规则一览
+
+| 规则 | 类型 | 等级 | 含义 |
+|---|---|---|---|
+| R01 | 漏译 | hard | 空译文 |
+| R02 | 时间轴错误 | hard | 起止时间异常 |
+| R03 | 时间轴错误 | hard | 时长超上限 |
+| R04 | 时间轴错误 | hard | 与上一条重叠 |
+| R05 | 时间轴错误 | hard | 条间帧间隙不足 |
+| R06 | 字幕格式 | hard | 行数超限 |
+| R07 | 字幕格式 | hard | 单行字数超限 |
+| R08 | 时间轴错误 | hard | 阅读速度超限 |
+| R09 | 字幕格式 | hard | 残留中文标点或汉字 |
+| R10 | 字幕格式 | soft | 行首未大写 |
+| R11 | 术语漂移 | hard | 未采用定名 |
+| R12 | 漏译 | soft | 疑似信息缺失 |
+| R13 | 字幕格式 | hard | 全角字母数字 |
+| R14 | 字幕格式 | soft | 连续空格 |
+| R15 | 字幕格式 | soft | 重复词 |
+
+`hard` 来自确定性规则，`soft` 仅表示"建议人工确认"。
+R09 仅在目标语不是中文时生效——中文译文本来就应使用中文标点。
+
+## 规范档位
+
+| ID | 名称 | 字符/行 | 行数 | CPS | 帧率 |
+|---|---|---|---|---|---|
+| `netflix_en` | Netflix 英语 · 成人 | 42 | 2 | 20 | 24 |
+| `netflix_kids` | Netflix 英语 · 儿童 | 42 | 2 | 17 | 24 |
+| `bbc` | BBC 广播 / 在线 | 37 | 2 | 17 | 25 |
+| `bbc_vertical` | BBC 竖屏 · 3 行 | 37 | 3 | 17 | 25 |
+| `vertical` | 竖屏短剧（行业惯例） | 38 | 2 | 17 | 25 |
+| `shorts` | 竖屏短视频（行业惯例） | 32 | 2 | 16 | 25 |
+| `horizontal` | 横屏长视频（行业惯例） | 42 | 2 | 18 | 25 |
+
+来源与适用说明以 `node cli.js specs` 输出为准。标注"行业惯例"的档位不是官方规范，请按项目实际要求调整。
+
+> CPS 口径说明：当前实现**计入空格**。部分平台的规范未明确是否计入空格，报数时请注明口径。
+> 用 `netflix_en` 检查快节奏演讲字幕会产生较多 R08 临界命中，这是档位与内容类型不匹配，不是规则故障。
+
+---
+
+## 在线演示
+
+仓库根目录的 `index.html` 是可交互的静态演示页，直接双击打开，或推送到 GitHub Pages 后用
+`https://<你的用户名>.github.io/locagate-subtitle-checker/` 访问。演示页直接调用 `core/index.js`，内置合成示例，无需服务端。
+
+## 测试
+
+```bash
+npm test
+```
+
+等价于 `node tests/core.test.js && node tests/cli.test.js`。当前 74 项断言全部通过。
+测试只用 Node 内置模块，不需安装依赖，也不读取任何网络素材。
+
+## 目录结构
+
+```
+core/index.js       规则引擎（UMD：Node / 浏览器通用）
+core/data.js        演示数据（合成项目/术语/条目）
+cli.js              命令行入口
+tests/              自包含单元测试与 CLI 冒烟
+examples/           合成示例字幕（非真实作品台词）
+index.html          静态演示页（GitHub Pages / Gitee Pages 均可）
+```
+
+## 仓库与在线演示
+
+- 源码仓库：`https://gitee.com/location-mastery/locagate-subtitle-checker`（公开）
+- `package.json` 的 `repository` 已指向上述地址。
+- npm 包名为 `locagate-core`，与仓库名不同是刻意区分：仓库名面向搜索，包名面向 `require()`。
+- 演示页托管在 Gitee Pages（若开启）或任意静态托管：`index.html` 直接调用 `core/index.js`，零外链、无需服务端。`.nojekyll` 已就位。
+- 是否发布到 npm 由你决定；`locagate-subtitle-checker` 与 `locagate-core` 两个名称在 npm 上均未被占用。未发布不影响本仓库使用。
+
+## 联系
+
+- 问题与功能建议：仓库 Issues（公开，便于其他人检索）
+- 邮件：xq_rain@sina.com
+
+## 许可
+
+MIT © 2026 LocaGate Contributors
