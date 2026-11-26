@@ -1,0 +1,19 @@
+# 测试运行期生成
+tests/.tmp/
+
+# 依赖与本地产物（本包零运行时依赖，保留规则以防扩展）
+node_modules/
+*.log
+*.db
+*.sqlite
+
+# 本地素材，不进公开仓库
+_tmp/
+*.srt.bak
+*.vtt.bak
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
