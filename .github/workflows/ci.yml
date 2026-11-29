@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # 允许手动回补验证（改了分支策略后不用等下一次 push）
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # 20 是 engines 声明的下限（仍在维护）；22 / 24 为当前 LTS。
+        # 18 已于 2025-04-30 EOL，不再进矩阵。
+        node: ['20', '22', '24']
+    steps:
+      # Action 按 commit SHA 固定：tag 可被上游重指，属典型供应链风险面。
+      # Dependabot 的 github-actions 生态会代为提升级 PR。
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      # 项目零运行时依赖、测试只用 Node 内置模块，因此不需要 npm install
+      - name: Run test suite
+        run: npm test
+      # 三处版本号一致性：package.json / index.html 属性 / 浏览器读到的 VERSION / CLI --version。
+      # 属性从文件里取，不 mock —— 旧写法把 document 改成「返回 package 版本」，
+      # 等于把「HTML 属性写错」这件事本身从检查里抹掉了（复审 2026-11-27 L2-06）。
+      - name: Verify version consistency
+        run: node scripts/check-version.js
+      - name: Verify publish set contains no private assets
+        run: node scripts/prepublish-check.js
