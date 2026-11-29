@@ -1,0 +1,41 @@
+name: Bug 报告
+description: 报告一个可复现的判定或 CLI 问题
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: LocaGate 版本
+      description: 请先跑 `npx locagate-core --version`，并注明来源是 npm / GitHub / Gitee / 源码
+      placeholder: "1.1.1"
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: 完整命令
+      placeholder: "locagate check ep01.srt --spec vertical --lang EN --json"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: 最小可复现字幕片段
+      description: 请用合成文本，不要贴真实客户台词
+      render: srt
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际输出
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望输出
+    validations:
+      required: true

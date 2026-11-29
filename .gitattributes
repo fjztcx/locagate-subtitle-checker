@@ -1,0 +1,25 @@
+# 统一换行符，避免同一份内容在 GitHub / Gitee 产生不同 blob SHA
+# （2026-11-27 双仓比对发现 core/data.js 一边 CRLF 一边 LF）
+* text=auto
+
+*.js      text eol=lf
+*.json    text eol=lf
+*.md      text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.html    text eol=lf
+*.css     text eol=lf
+*.sh      text eol=lf
+
+# 字幕样例保持原样，不做换行符规范化（SRT/VTT/ASS 的换行由文件本身决定）
+*.srt     -text
+*.vtt     -text
+*.ass     -text
+*.ssa     -text
+
+# 二进制
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.tgz     binary

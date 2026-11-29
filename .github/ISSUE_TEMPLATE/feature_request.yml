@@ -1,0 +1,25 @@
+name: 功能建议
+description: 提议一条新规则、新档位或新命令
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 解决什么问题
+      description: 说明实际质检场景里遇到了什么，别写"希望更强大"这类空话
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的判据 / 阈值 / 命令
+      description: 规则类建议请给出确定性判据与出处；主观判断类（文采、合规）不在范围内
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: 举例（合成文本）
+    validations:
+      required: false

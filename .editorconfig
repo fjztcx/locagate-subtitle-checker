@@ -1,0 +1,18 @@
+# 统一换行与编码，避免 Windows / macOS 双仓同步时产生「内容相同但 blob 不同」的假差异
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{srt,vtt,ass,ssa}]
+# 字幕样本保持原样，编辑器不要改写
+insert_final_newline = false
+trim_trailing_whitespace = false

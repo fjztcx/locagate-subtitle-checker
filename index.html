@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-locagate-version="1.1.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,7 +48,7 @@
   }
 
   /* Hero */
-  .hero{padding:66px 0 44px;border-bottom:1px solid var(--line)}
+  .hero{padding:66px 24px 44px;border-bottom:1px solid var(--line)}
   .eyebrow{
     font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--amber);
     text-transform:uppercase;margin:0 0 16px;
@@ -166,7 +166,7 @@
   @media(max-width:860px){
     .lab,.cols{grid-template-columns:1fr}
     .stats{grid-template-columns:repeat(2,1fr)}
-    .hero{padding:46px 0 34px}
+    .hero{padding:46px 24px 34px}
   }
   @media print{
     body{background:#fff;color:#111}
@@ -196,9 +196,9 @@
       把格式、时间轴、术语漂移、残留字符这些"确定性错误"先挑出来。下面可以直接试。
     </p>
     <div class="metrics">
-      <div class="metric"><b>15</b><span>确定性规则</span></div>
-      <div class="metric"><b>7</b><span>规范档位</span></div>
-      <div class="metric"><b>4</b><span>字幕格式</span></div>
+      <div class="metric"><b>20</b><span>确定性规则</span></div>
+      <div class="metric"><b>9</b><span>规范档位</span></div>
+      <div class="metric"><b>5</b><span>规则分类</span></div>
       <div class="metric"><b>0</b><span>运行时依赖</span></div>
     </div>
 
@@ -279,8 +279,8 @@
           <div class="card-hd"><h3>开源内核包含</h3></div>
           <ul class="list">
             <li><span class="dot"></span><span>SRT / VTT / ASS / SSA 解析与自动识别</span></li>
-            <li><span class="dot"></span><span>15 条确定性规则，带规则号与证据</span></li>
-            <li><span class="dot"></span><span>7 档规范预设，含出处与帧级间隙</span></li>
+            <li><span class="dot"></span><span>20 条确定性规则，带规则号与证据</span></li>
+            <li><span class="dot"></span><span>9 档规范预设，含出处与帧级间隙</span></li>
             <li><span class="dot"></span><span>术语一致性、双语配对、复核分组</span></li>
             <li><span class="dot"></span><span>CLI + JSON 输出，可直接接入 CI</span></li>
           </ul>
@@ -303,7 +303,7 @@
 <footer>
   <div class="wrap frow">
     <div>
-      <strong style="color:var(--ink)">LocaGate Core</strong> v1.1.0 · MIT License<br>
+      <strong style="color:var(--ink)">LocaGate Core</strong> v1.1.1 · MIT License<br>
       规则口径与规范出处以 <code>node cli.js specs</code> 输出为准。标注「行业惯例」的档位不是官方规范。
     </div>
     <div>
@@ -369,7 +369,8 @@
 
   function run() {
     if (!C) {
-      $('issues').innerHTML = '<div class="empty">规则引擎未加载，请确认 core/index.js 与本页面在同一目录。</div>';
+      $('issues').innerHTML = '<div class="empty">规则引擎未加载：core/index.js 没有执行成功。<br>' +
+        '请确认它与本页面在同一目录；若文件都在，检查浏览器是否支持 ES2015（Chrome 51+ / Safari 10+ / Firefox 54+）。</div>';
       return;
     }
     var srcText = $('src').value || '';
@@ -377,8 +378,17 @@
     var lang = $('lang').value;
     var specId = $('spec').value;
 
-    var src = C.parseSubtitle('input.zh.srt', srcText);
-    var tgt = C.parseSubtitle('input.' + lang.toLowerCase() + '.srt', tgtText);
+    /* 不写死扩展名，交给 parseSubtitle 按内容嗅探 SRT / VTT / ASS（M-06）。
+       空输入或格式损坏时它会抛错，这里接住并提示，避免整页无响应。 */
+    var src, tgt;
+    try {
+      src = C.parseSubtitle('', srcText);
+      tgt = C.parseSubtitle('', tgtText);
+    } catch (err) {
+      $('issues').innerHTML = '<div class="empty">解析失败：' + esc(String(err && err.message || err)) +
+        '。请确认粘贴的是完整字幕（SRT / VTT / ASS）。</div>';
+      return;
+    }
     var pairs = C.pairCues(src, tgt);
     var spec = C.specOf(specId);
 

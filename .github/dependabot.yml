@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # 项目当前零依赖；此配置在将来引入依赖或启用 CI 后自动提醒升级。
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
