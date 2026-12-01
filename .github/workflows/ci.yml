@@ -23,7 +23,7 @@ jobs:
       # Action 按 commit SHA 固定：tag 可被上游重指，属典型供应链风险面。
       # Dependabot 的 github-actions 生态会代为提升级 PR。
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
       # 项目零运行时依赖、测试只用 Node 内置模块，因此不需要 npm install
